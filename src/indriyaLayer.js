@@ -120,10 +120,21 @@ export async function plotEntityGeoJSON(viewer, gj, { flyTo = true } = {}) {
     }
     const cat = (get('category') || 'mention').toLowerCase();
     const col = Cesium.Color.fromCssColorString(CAT_COLOR[cat] || '#ffffff');
-    ent.point = new Cesium.PointGraphics({
-      pixelSize: 13, color: col, outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
-      disableDepthTestDistance: Number.POSITIVE_INFINITY,
-    });
+    // Tier-2: a real photo (image_url) renders as a billboard; otherwise a
+    // coloured point. The resolver degrades — no photo just means the dot + emoji.
+    const img = get('image_url');
+    if (img) {
+      ent.billboard = new Cesium.BillboardGraphics({
+        image: img, width: 46, height: 46,
+        verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      });
+    } else {
+      ent.point = new Cesium.PointGraphics({
+        pixelSize: 13, color: col, outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      });
+    }
     // journey stops carry an order number + a type emoji ("1. 🛕 Ayodhya").
     const icon = get('icon');
     const order = get('order');
