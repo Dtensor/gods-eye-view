@@ -12,6 +12,7 @@
 // cannot break the built-in layers, and each fails soft to "<app> offline".
 
 import * as Cesium from 'cesium';
+import { startStreetDrive } from './streetDrive.js';
 
 const STATE_COLOR = { live: '#22c55e', empty: '#9ca3af', 'n/a': '#818cf8', degraded: '#ef4444' };
 const FRESH_COLOR = { LIVE: '#22c55e', PARTIAL: '#9ca3af', DEGRADED: '#ef4444' };
@@ -129,7 +130,7 @@ export async function plotEntityGeoJSON(viewer, gj, { flyTo = true } = {}) {
 function mountEntitySearch(viewer) {
   const box = document.createElement('input');
   box.type = 'text';
-  box.placeholder = 'entity search — text, or "chetna/freeintel <query>", Enter';
+  box.placeholder = 'entities / "chetna <q>" / "drive A to B" — Enter';
   Object.assign(box.style, {
     position: 'fixed', right: '14px', bottom: '196px', zIndex: '9999', width: '250px',
     font: '11px ui-monospace, monospace', padding: '8px 10px',
@@ -151,7 +152,38 @@ function mountEntitySearch(viewer) {
   // is treated as raw text to geocode directly.
   const SKILLS = ['freeintel', 'ra', 'chetna', 'pragya'];
 
+  async function driveAB(a, b) {
+    box.value = `… routing ${a} → ${b} …`;
+    box.style.borderColor = '#f59e0b';
+    try {
+      const r = await fetch('http://localhost:8940/api/entities', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: `${a}. ${b}.` }),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const gj = await r.json();
+      const feats = gj.features || [];
+      if (feats.length < 2) {
+        box.value = 'need two findable places to drive';
+        box.style.borderColor = '#ef4444';
+        return;
+      }
+      const [lon0, lat0] = feats[0].geometry.coordinates;
+      const [lon1, lat1] = feats[1].geometry.coordinates;
+      box.value = `driving ${String(feats[0].properties.name).split(',')[0]} → ${String(feats[1].properties.name).split(',')[0]}`;
+      box.style.borderColor = '#22d3ee';
+      await startStreetDrive(viewer, [lat0, lon0], [lat1, lon1], 25);
+    } catch (e) {
+      box.value = 'drive offline';
+      box.style.borderColor = '#ef4444';
+      console.warn('[drive]', e);
+    }
+  }
+
   async function plot(input) {
+    // "drive <A> to <B>" -> a ground-level street drive between two places.
+    const driveM = input.match(/^drive\s+(.+?)\s+to\s+(.+)$/i);
+    if (driveM) { await driveAB(driveM[1].trim(), driveM[2].trim()); return; }
     box.value = '… searching …';
     box.style.borderColor = '#f59e0b';
     try {

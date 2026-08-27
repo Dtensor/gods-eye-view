@@ -5592,6 +5592,21 @@ const GEV_REALTIME_TOOLS = [
   },
   {
     type: 'function',
+    name: 'street_drive',
+    description: "Take a ground-level 'street drive' between two places over the photorealistic 3D tiles — the camera rides forward at about 2.5 metres above the road, from one point to another. Use when the user asks to drive, cruise, or take a street-level ride between places, e.g. 'drive from India Gate to the Red Fort', 'take me on a street drive down the Las Vegas Strip'.",
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        from: { type: 'string', description: 'Start place — a city, address, or landmark.' },
+        to: { type: 'string', description: 'End place — a city, address, or landmark.' },
+        seconds: { type: 'number', minimum: 8, maximum: 60, description: 'Optional drive duration in seconds (default 25).' },
+      },
+      required: ['from', 'to'],
+    },
+  },
+  {
+    type: 'function',
     name: 'select_nearest_aircraft',
     description: 'Atomically fly to a place, wait for arrival, enable and load Flights or Military Flights in that viewport, exclude on-ground records, and select/follow the nearest airborne aircraft. Healthy fallback feeds remain usable and are reported in the result. This does not open Contacts or Cockpit.',
     parameters: {

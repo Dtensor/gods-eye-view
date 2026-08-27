@@ -1,5 +1,6 @@
 import * as Cesium from 'cesium';
 import { plotEntityGeoJSON } from '../indriyaLayer.js';
+import { startStreetDrive } from '../streetDrive.js';
 import { CITY_POIS, findPoiByName, flyToGlobeView, flyToLandmark, flyToPOI, flyToPresetLocation, GLOBE_VIEW, searchAndFlyTo } from '../locations.js';
 import {
   getContextStore,
@@ -324,6 +325,34 @@ export function createGevActionRunner({ viewer, styleManager, dataManager, scene
         ok: true, action: 'search_and_plot_entities', skill: skill || null,
         located: p.n_located, extracted: p.n_extracted, unresolved: p.n_unresolved,
         unresolvedPlaces: (p.unresolved || []).slice(0, 8),
+      };
+    }
+
+    // Street-view drive: a ground-level camera ride between two places, over the
+    // photoreal 3D tiles. Geocodes both ends via the indriya sidecar, then rides.
+    if (name === 'street_drive') {
+      const fromQ = String(args.from || '').trim();
+      const toQ = String(args.to || '').trim();
+      if (!fromQ || !toQ) throw new Error('street_drive needs from and to');
+      const resp = await fetch('http://localhost:8940/api/entities', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: `${fromQ}. ${toQ}.` }), signal: runOptions.signal,
+      });
+      if (!resp.ok) throw new Error(`indriya /api/entities HTTP ${resp.status}`);
+      const gj = await resp.json();
+      const feats = gj.features || [];
+      if (feats.length < 2) {
+        return { ok: false, action: 'street_drive', error: 'could not locate both places' };
+      }
+      const [lon0, lat0] = feats[0].geometry.coordinates;
+      const [lon1, lat1] = feats[1].geometry.coordinates;
+      const seconds = Math.min(60, Math.max(8, Number(args.seconds) || 25));
+      // Do not await the whole ride — return once it has started so the model
+      // can narrate; the drive continues on the scene preUpdate loop.
+      startStreetDrive(viewer, [lat0, lon0], [lat1, lon1], seconds);
+      return {
+        ok: true, action: 'street_drive',
+        from: feats[0].properties.name, to: feats[1].properties.name, seconds,
       };
     }
 
