@@ -102,7 +102,7 @@ function labelGraphics(text, color) {
 function mountEntitySearch(viewer) {
   const box = document.createElement('input');
   box.type = 'text';
-  box.placeholder = 'entity search — text or topic, Enter to plot';
+  box.placeholder = 'entity search — text, or "chetna/freeintel <query>", Enter';
   Object.assign(box.style, {
     position: 'fixed', right: '14px', bottom: '196px', zIndex: '9999', width: '250px',
     font: '11px ui-monospace, monospace', padding: '8px 10px',
@@ -120,17 +120,37 @@ function mountEntitySearch(viewer) {
   });
   document.body.appendChild(pop);
 
+  // Whitelisted skills the box can RUN (first word routes here); anything else
+  // is treated as raw text to geocode directly.
+  const SKILLS = ['freeintel', 'ra', 'chetna', 'pragya'];
+
   let ds = null;
-  async function plot(text) {
+  async function plot(input) {
     box.value = '… searching …';
     box.style.borderColor = '#f59e0b';
     try {
-      const r = await fetch('http://localhost:8940/api/entities', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
-      });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const gj = await r.json();
+      const words = input.trim().split(/\s+/);
+      const skill = words[0].toLowerCase();
+      const isSkill = SKILLS.includes(skill) && words.length > 1;
+      let gj;
+      if (isSkill) {
+        box.value = `… running ${skill} …`;
+        const r = await fetch('http://localhost:8940/api/skill', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ skill, query: words.slice(1).join(' ') }),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const res = await r.json();
+        if (!res.ok) { box.value = `${skill}: ${res.error}`.slice(0, 40); box.style.borderColor = '#ef4444'; return; }
+        gj = res.entities;
+      } else {
+        const r = await fetch('http://localhost:8940/api/entities', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: input }),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        gj = await r.json();
+      }
       if (ds) { viewer.dataSources.remove(ds, true); ds = null; }
       ds = await Cesium.GeoJsonDataSource.load(gj, { clampToGround: false });
       ds.entities.values.forEach((ent) => {
