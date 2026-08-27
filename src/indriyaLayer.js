@@ -223,13 +223,13 @@ function mountEntitySearch(viewer) {
     }
   }
 
-  async function journeyPlot(route) {
-    box.value = `… charting ${route.slice(0, 20)} …`;
+  async function journeyPlot(route, art) {
+    box.value = `… charting ${route.slice(0, 18)}${art ? ' (art)' : ''} …`;
     box.style.borderColor = '#f59e0b';
     try {
       const r = await fetch('http://localhost:8940/api/journey', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ route }),
+        body: JSON.stringify({ route, art: !!art }),
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const res = await r.json();
@@ -245,9 +245,9 @@ function mountEntitySearch(viewer) {
   }
 
   async function plot(input) {
-    // "journey <route>" -> an ordered narrative journey (Rama's route, an expedition).
-    const journeyM = input.match(/^journey\s+(.+)$/i);
-    if (journeyM) { await journeyPlot(journeyM[1].trim()); return; }
+    // "journey <route>" (photos) or "journey art <route>" (generated illustrations).
+    const journeyM = input.match(/^journey\s+(art\s+)?(.+)$/i);
+    if (journeyM) { await journeyPlot(journeyM[2].trim(), !!journeyM[1]); return; }
     // "news <query>" -> live web/news search, plot the places named + a route line.
     const newsM = input.match(/^news\s+(.+)$/i);
     if (newsM) { await newsPlot(newsM[1].trim()); return; }

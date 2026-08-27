@@ -5599,6 +5599,7 @@ const GEV_REALTIME_TOOLS = [
       additionalProperties: false,
       properties: {
         route: { type: 'string', description: "The journey to chart, e.g. 'Rama from Ayodhya to Lanka in the Ramayana'." },
+        illustrated: { type: 'boolean', description: 'Generate an illustrated art marker per stop in one consistent style (an illustrated atlas). Slower — each stop is GPU-generated. Omit for fast real-photo/icon markers.' },
       },
       required: ['route'],
     },

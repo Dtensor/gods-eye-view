@@ -334,7 +334,8 @@ export function createGevActionRunner({ viewer, styleManager, dataManager, scene
       if (!route) throw new Error('plot_journey needs a route');
       const resp = await fetch('http://localhost:8940/api/journey', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ route }), signal: runOptions.signal,
+        body: JSON.stringify({ route, art: !!args.illustrated }),
+        signal: runOptions.signal,
       });
       if (!resp.ok) throw new Error(`indriya /api/journey HTTP ${resp.status}`);
       const res = await resp.json();
