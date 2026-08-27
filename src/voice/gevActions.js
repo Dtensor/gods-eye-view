@@ -334,7 +334,9 @@ export function createGevActionRunner({ viewer, styleManager, dataManager, scene
       if (!route) throw new Error('plot_journey needs a route');
       const resp = await fetch('http://localhost:8940/api/journey', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ route, art: !!args.illustrated }),
+        // Spoken journeys default to opus — the itinerary accuracy is worth the
+        // latency when a person is asking out loud (auto gave garbled stops).
+        body: JSON.stringify({ route, art: !!args.illustrated, model: 'opus' }),
         signal: runOptions.signal,
       });
       if (!resp.ok) throw new Error(`indriya /api/journey HTTP ${resp.status}`);
