@@ -328,6 +328,26 @@ export function createGevActionRunner({ viewer, styleManager, dataManager, scene
       };
     }
 
+    // Chart an ordered narrative/historical journey -> typed illustrated stops.
+    if (name === 'plot_journey') {
+      const route = String(args.route || '').trim();
+      if (!route) throw new Error('plot_journey needs a route');
+      const resp = await fetch('http://localhost:8940/api/journey', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ route }), signal: runOptions.signal,
+      });
+      if (!resp.ok) throw new Error(`indriya /api/journey HTTP ${resp.status}`);
+      const res = await resp.json();
+      if (!res.ok) {
+        return { ok: false, action: 'plot_journey', error: 'no stops could be charted' };
+      }
+      const p = await plotEntityGeoJSON(viewer, res.entities);
+      return {
+        ok: true, action: 'plot_journey', route: res.route, stops: res.stops,
+        located: p.n_located, unresolved: p.n_unresolved,
+      };
+    }
+
     // Live web/news search -> plot the places named on the globe (+ route line).
     if (name === 'search_news_and_plot') {
       const query = String(args.query || '').trim();

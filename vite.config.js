@@ -5592,6 +5592,19 @@ const GEV_REALTIME_TOOLS = [
   },
   {
     type: 'function',
+    name: 'plot_journey',
+    description: "Chart an ordered narrative or historical journey onto the globe. The model authors the ordered stops from its own knowledge, each typed (temple/city/forest/mountain/…) with a significance note and honest location confidence (surveyed vs traditional/legendary), connected as a route line and marked with type icons. Use for mythological, historical, or literary routes — e.g. 'map the places Rama travelled from Ayodhya to Lanka in the Ramayana', 'chart the route of the Salt March', 'plot Ibn Battuta's journey'.",
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        route: { type: 'string', description: "The journey to chart, e.g. 'Rama from Ayodhya to Lanka in the Ramayana'." },
+      },
+      required: ['route'],
+    },
+  },
+  {
+    type: 'function',
     name: 'search_news_and_plot',
     description: "Search the live web/news for an event or topic, extract the real-world places it names, and plot them on the globe with an inferred route line. Use when the user wants to find something in the news and SEE where it happened — e.g. 'search the news for the glacial lake outburst flood in Nepal and plot its route', 'find the earthquake reported today and show the affected towns'. This is the tool that gives live web access.",
     parameters: {

@@ -124,7 +124,11 @@ export async function plotEntityGeoJSON(viewer, gj, { flyTo = true } = {}) {
       pixelSize: 13, color: col, outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
       disableDepthTestDistance: Number.POSITIVE_INFINITY,
     });
-    ent.label = labelGraphics(get('name') || '', col);
+    // journey stops carry an order number + a type emoji ("1. 🛕 Ayodhya").
+    const icon = get('icon');
+    const order = get('order');
+    const prefix = (order != null ? `${order}. ` : '') + (icon ? `${icon} ` : '');
+    ent.label = labelGraphics(prefix + (get('name') || ''), col);
   });
   await viewer.dataSources.add(entityDS);
   const p = gj.properties || {};
@@ -137,7 +141,7 @@ export async function plotEntityGeoJSON(viewer, gj, { flyTo = true } = {}) {
 function mountEntitySearch(viewer) {
   const box = document.createElement('input');
   box.type = 'text';
-  box.placeholder = '"news <event>" / "drive A to B" / "chetna <q>" / text — Enter';
+  box.placeholder = '"journey <route>" / "news <event>" / "drive A to B" — Enter';
   Object.assign(box.style, {
     position: 'fixed', right: '14px', bottom: '196px', zIndex: '9999', width: '250px',
     font: '11px ui-monospace, monospace', padding: '8px 10px',
@@ -208,7 +212,31 @@ function mountEntitySearch(viewer) {
     }
   }
 
+  async function journeyPlot(route) {
+    box.value = `… charting ${route.slice(0, 20)} …`;
+    box.style.borderColor = '#f59e0b';
+    try {
+      const r = await fetch('http://localhost:8940/api/journey', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ route }),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const res = await r.json();
+      if (!res.ok) { box.value = 'no stops charted'; box.style.borderColor = '#ef4444'; return; }
+      const p = await plotEntityGeoJSON(viewer, res.entities);
+      box.value = `${p.n_located} of ${res.stops} stops charted`;
+      box.style.borderColor = p.n_located ? '#22c55e' : '#ef4444';
+    } catch (e) {
+      box.value = 'journey offline';
+      box.style.borderColor = '#ef4444';
+      console.warn('[journey]', e);
+    }
+  }
+
   async function plot(input) {
+    // "journey <route>" -> an ordered narrative journey (Rama's route, an expedition).
+    const journeyM = input.match(/^journey\s+(.+)$/i);
+    if (journeyM) { await journeyPlot(journeyM[1].trim()); return; }
     // "news <query>" -> live web/news search, plot the places named + a route line.
     const newsM = input.match(/^news\s+(.+)$/i);
     if (newsM) { await newsPlot(newsM[1].trim()); return; }
@@ -264,8 +292,11 @@ function mountEntitySearch(viewer) {
       const pr = picked.id.properties;
       const name = pr?.name?.getValue?.() || '';
       const cat = pr?.category?.getValue?.() || '';
+      const conf = pr?.confidence?.getValue?.() || '';
       pop.innerHTML = `<b>${esc(name)}</b><br>`
-        + (cat ? `<span style="opacity:.6">${esc(cat)}</span><br>` : '')
+        + (cat ? `<span style="opacity:.6">${esc(cat)}</span>` : '')
+        + (conf ? ` <span style="opacity:.5">· ${esc(conf)}</span>` : '')
+        + (cat || conf ? '<br>' : '')
         + esc(note);
       pop.style.left = `${click.position.x + 14}px`;
       pop.style.top = `${click.position.y + 14}px`;
