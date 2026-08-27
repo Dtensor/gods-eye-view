@@ -15,6 +15,15 @@ import * as Cesium from 'cesium';
 
 const STATE_COLOR = { live: '#22c55e', empty: '#9ca3af', 'n/a': '#818cf8', degraded: '#ef4444' };
 const FRESH_COLOR = { LIVE: '#22c55e', PARTIAL: '#9ca3af', DEGRADED: '#ef4444' };
+// entity categories -> colour (offices amber, sites orange, incidents red, else cyan)
+const CAT_COLOR = {
+  hq: '#f59e0b', office: '#f59e0b', factory: '#fb923c', warehouse: '#fb923c',
+  plant: '#fb923c', event: '#ef4444', incident: '#ef4444', mention: '#22d3ee',
+};
+
+function esc(s) {
+  return String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+}
 
 function viewCenter(viewer) {
   const carto = viewer.camera.positionCartographic;
@@ -88,7 +97,92 @@ function labelGraphics(text, color) {
   });
 }
 
+// ENTITIES search — type/paste text (or a skill's output), plot the places it
+// names as clickable points with notes. The visible half of entity-search-on-a-globe.
+function mountEntitySearch(viewer) {
+  const box = document.createElement('input');
+  box.type = 'text';
+  box.placeholder = 'entity search — text or topic, Enter to plot';
+  Object.assign(box.style, {
+    position: 'fixed', right: '14px', bottom: '196px', zIndex: '9999', width: '250px',
+    font: '11px ui-monospace, monospace', padding: '8px 10px',
+    background: 'rgba(10,14,20,.9)', color: '#e5e7eb', border: '1px solid #2b3a4a',
+    borderRadius: '8px', outline: 'none',
+  });
+  document.body.appendChild(box);
+
+  const pop = document.createElement('div');
+  Object.assign(pop.style, {
+    position: 'fixed', zIndex: '10000', maxWidth: '260px', display: 'none',
+    font: '12px ui-monospace, monospace', padding: '8px 10px', lineHeight: '1.4',
+    background: 'rgba(6,10,16,.96)', color: '#e5e7eb', border: '1px solid #2b3a4a',
+    borderRadius: '8px', pointerEvents: 'none',
+  });
+  document.body.appendChild(pop);
+
+  let ds = null;
+  async function plot(text) {
+    box.value = '… searching …';
+    box.style.borderColor = '#f59e0b';
+    try {
+      const r = await fetch('http://localhost:8940/api/entities', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const gj = await r.json();
+      if (ds) { viewer.dataSources.remove(ds, true); ds = null; }
+      ds = await Cesium.GeoJsonDataSource.load(gj, { clampToGround: false });
+      ds.entities.values.forEach((ent) => {
+        const get = (k) => ent.properties?.[k]?.getValue?.();
+        const cat = (get('category') || 'mention').toLowerCase();
+        const col = Cesium.Color.fromCssColorString(CAT_COLOR[cat] || '#ffffff');
+        ent.point = new Cesium.PointGraphics({
+          pixelSize: 13, color: col, outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        });
+        ent.label = labelGraphics(get('name') || '', col);
+      });
+      await viewer.dataSources.add(ds);
+      const p = gj.properties || {};
+      box.value = `${p.n_located}/${p.n_extracted} plotted`
+        + (p.n_unresolved ? ` · ${p.n_unresolved} unplaced` : '');
+      box.style.borderColor = p.n_located ? '#22c55e' : '#ef4444';
+      if (p.n_located) viewer.flyTo(ds, { duration: 2 });
+    } catch (e) {
+      box.value = 'entity search offline';
+      box.style.borderColor = '#ef4444';
+      console.warn('[entities]', e);
+    }
+  }
+
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && box.value.trim()) plot(box.value.trim());
+  });
+  box.addEventListener('focus', () => { box.style.borderColor = '#2b3a4a'; });
+
+  const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+  handler.setInputAction((click) => {
+    const picked = viewer.scene.pick(click.position);
+    const note = picked?.id?.properties?.note?.getValue?.();
+    if (picked?.id && note !== undefined) {
+      const pr = picked.id.properties;
+      const name = pr?.name?.getValue?.() || '';
+      const cat = pr?.category?.getValue?.() || '';
+      pop.innerHTML = `<b>${esc(name)}</b><br>`
+        + (cat ? `<span style="opacity:.6">${esc(cat)}</span><br>` : '')
+        + esc(note);
+      pop.style.left = `${click.position.x + 14}px`;
+      pop.style.top = `${click.position.y + 14}px`;
+      pop.style.display = 'block';
+    } else {
+      pop.style.display = 'none';
+    }
+  }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+}
+
 export function mountIndriyaLayer(viewer) {
+  mountEntitySearch(viewer);
   // INDRIYA — the sensorium, coloured by instrument state.
   makeToggle(viewer, {
     label: 'INDRIYA', bottom: '120px', tint: '#8fd0ff',
