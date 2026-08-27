@@ -334,11 +334,11 @@ export function createGevActionRunner({ viewer, styleManager, dataManager, scene
       const fromQ = String(args.from || '').trim();
       const toQ = String(args.to || '').trim();
       if (!fromQ || !toQ) throw new Error('street_drive needs from and to');
-      const resp = await fetch('http://localhost:8940/api/entities', {
+      const resp = await fetch('http://localhost:8940/api/geocode', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: `${fromQ}. ${toQ}.` }), signal: runOptions.signal,
+        body: JSON.stringify({ places: [fromQ, toQ] }), signal: runOptions.signal,
       });
-      if (!resp.ok) throw new Error(`indriya /api/entities HTTP ${resp.status}`);
+      if (!resp.ok) throw new Error(`indriya /api/geocode HTTP ${resp.status}`);
       const gj = await resp.json();
       const feats = gj.features || [];
       if (feats.length < 2) {

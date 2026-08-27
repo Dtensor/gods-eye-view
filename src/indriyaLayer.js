@@ -156,9 +156,9 @@ function mountEntitySearch(viewer) {
     box.value = `… routing ${a} → ${b} …`;
     box.style.borderColor = '#f59e0b';
     try {
-      const r = await fetch('http://localhost:8940/api/entities', {
+      const r = await fetch('http://localhost:8940/api/geocode', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: `${a}. ${b}.` }),
+        body: JSON.stringify({ places: [a, b] }),
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const gj = await r.json();
