@@ -223,13 +223,13 @@ function mountEntitySearch(viewer) {
     }
   }
 
-  async function journeyPlot(route, art) {
-    box.value = `… charting ${route.slice(0, 18)}${art ? ' (art)' : ''} …`;
+  async function journeyPlot(route, art, model) {
+    box.value = `… charting ${route.slice(0, 16)}${model ? ' (' + model + ')' : ''}${art ? ' art' : ''} …`;
     box.style.borderColor = '#f59e0b';
     try {
       const r = await fetch('http://localhost:8940/api/journey', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ route, art: !!art }),
+        body: JSON.stringify({ route, art: !!art, model: model || 'auto' }),
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const res = await r.json();
@@ -245,9 +245,22 @@ function mountEntitySearch(viewer) {
   }
 
   async function plot(input) {
-    // "journey <route>" (photos) or "journey art <route>" (generated illustrations).
-    const journeyM = input.match(/^journey\s+(art\s+)?(.+)$/i);
-    if (journeyM) { await journeyPlot(journeyM[2].trim(), !!journeyM[1]); return; }
+    // "journey <route>" (photos) or "journey art <route>" (generated art), with
+    // an optional brain: "journey opus <route>", "journey art gemini <route>".
+    if (/^journey\s+/i.test(input)) {
+      let rest = input.replace(/^journey\s+/i, '');
+      let art = false;
+      let model;
+      let m;
+      while ((m = rest.match(/^(art|opus|gemini|auto)\s+/i))) {
+        const kw = m[1].toLowerCase();
+        if (kw === 'art') art = true;
+        else model = kw;
+        rest = rest.slice(m[0].length);
+      }
+      await journeyPlot(rest.trim(), art, model);
+      return;
+    }
     // "news <query>" -> live web/news search, plot the places named + a route line.
     const newsM = input.match(/^news\s+(.+)$/i);
     if (newsM) { await newsPlot(newsM[1].trim()); return; }
