@@ -5592,6 +5592,19 @@ const GEV_REALTIME_TOOLS = [
   },
   {
     type: 'function',
+    name: 'search_news_and_plot',
+    description: "Search the live web/news for an event or topic, extract the real-world places it names, and plot them on the globe with an inferred route line. Use when the user wants to find something in the news and SEE where it happened — e.g. 'search the news for the glacial lake outburst flood in Nepal and plot its route', 'find the earthquake reported today and show the affected towns'. This is the tool that gives live web access.",
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        query: { type: 'string', description: 'What to search the news/web for.' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    type: 'function',
     name: 'street_drive',
     description: "Take a ground-level 'street drive' between two places over the photorealistic 3D tiles — the camera rides forward at about 2.5 metres above the road, from one point to another. Use when the user asks to drive, cruise, or take a street-level ride between places, e.g. 'drive from India Gate to the Red Fort', 'take me on a street drive down the Las Vegas Strip'.",
     parameters: {

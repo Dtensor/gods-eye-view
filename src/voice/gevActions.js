@@ -328,6 +328,27 @@ export function createGevActionRunner({ viewer, styleManager, dataManager, scene
       };
     }
 
+    // Live web/news search -> plot the places named on the globe (+ route line).
+    if (name === 'search_news_and_plot') {
+      const query = String(args.query || '').trim();
+      if (!query) throw new Error('search_news_and_plot needs a query');
+      const resp = await fetch('http://localhost:8940/api/websearch', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query }), signal: runOptions.signal,
+      });
+      if (!resp.ok) throw new Error(`indriya /api/websearch HTTP ${resp.status}`);
+      const res = await resp.json();
+      if (!res.ok) {
+        return { ok: false, action: 'search_news_and_plot', error: res.error };
+      }
+      const p = await plotEntityGeoJSON(viewer, res.entities);
+      return {
+        ok: true, action: 'search_news_and_plot', provider: res.provider,
+        located: p.n_located, extracted: p.n_extracted,
+        sources: (res.sources || []).slice(0, 5),
+      };
+    }
+
     // Street-view drive: a ground-level camera ride between two places, over the
     // photoreal 3D tiles. Geocodes both ends via the indriya sidecar, then rides.
     if (name === 'street_drive') {

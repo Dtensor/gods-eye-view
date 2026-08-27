@@ -111,6 +111,13 @@ export async function plotEntityGeoJSON(viewer, gj, { flyTo = true } = {}) {
   entityDS = await Cesium.GeoJsonDataSource.load(gj, { clampToGround: false });
   entityDS.entities.values.forEach((ent) => {
     const get = (k) => ent.properties?.[k]?.getValue?.();
+    // A route LineString (kind=route) gets a cyan polyline, no point/label.
+    if (ent.polyline) {
+      ent.polyline.material = Cesium.Color.fromCssColorString('#22d3ee').withAlpha(0.85);
+      ent.polyline.width = 3;
+      ent.polyline.clampToGround = false;
+      return;
+    }
     const cat = (get('category') || 'mention').toLowerCase();
     const col = Cesium.Color.fromCssColorString(CAT_COLOR[cat] || '#ffffff');
     ent.point = new Cesium.PointGraphics({
@@ -130,7 +137,7 @@ export async function plotEntityGeoJSON(viewer, gj, { flyTo = true } = {}) {
 function mountEntitySearch(viewer) {
   const box = document.createElement('input');
   box.type = 'text';
-  box.placeholder = 'entities / "chetna <q>" / "drive A to B" — Enter';
+  box.placeholder = '"news <event>" / "drive A to B" / "chetna <q>" / text — Enter';
   Object.assign(box.style, {
     position: 'fixed', right: '14px', bottom: '196px', zIndex: '9999', width: '250px',
     font: '11px ui-monospace, monospace', padding: '8px 10px',
@@ -180,7 +187,31 @@ function mountEntitySearch(viewer) {
     }
   }
 
+  async function newsPlot(query) {
+    box.value = `… searching news for ${query.slice(0, 22)} …`;
+    box.style.borderColor = '#f59e0b';
+    try {
+      const r = await fetch('http://localhost:8940/api/websearch', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query }),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const res = await r.json();
+      if (!res.ok) { box.value = `news: ${res.error}`.slice(0, 40); box.style.borderColor = '#ef4444'; return; }
+      const p = await plotEntityGeoJSON(viewer, res.entities);
+      box.value = `${p.n_located} places · ${res.sources.length} sources (${res.provider})`;
+      box.style.borderColor = p.n_located ? '#22c55e' : '#ef4444';
+    } catch (e) {
+      box.value = 'news search offline';
+      box.style.borderColor = '#ef4444';
+      console.warn('[news]', e);
+    }
+  }
+
   async function plot(input) {
+    // "news <query>" -> live web/news search, plot the places named + a route line.
+    const newsM = input.match(/^news\s+(.+)$/i);
+    if (newsM) { await newsPlot(newsM[1].trim()); return; }
     // "drive <A> to <B>" -> a ground-level street drive between two places.
     const driveM = input.match(/^drive\s+(.+?)\s+to\s+(.+)$/i);
     if (driveM) { await driveAB(driveM[1].trim(), driveM[2].trim()); return; }
