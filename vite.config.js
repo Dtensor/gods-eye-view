@@ -5571,6 +5571,27 @@ const GEV_REALTIME_TOOLS = [
   },
   {
     type: 'function',
+    name: 'search_and_plot_entities',
+    description: "Plot real-world places on the globe from a description or a local knowledge skill. Use when the user wants to SEE entities/addresses/locations on the map from a topic, company, or report — e.g. 'plot the offices of X', 'show the cities in West Bengal on the globe', 'map the places from a chetna search on Indian defence PSUs'. It extracts every place named, geocodes it, and drops labelled points, flying the camera to fit them.",
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        query: {
+          type: 'string',
+          description: 'The topic or description whose places to plot, or the question to run through a skill first.',
+        },
+        skill: {
+          type: 'string',
+          enum: ['chetna', 'pragya', 'ra', 'freeintel'],
+          description: "Optional local knowledge skill to RUN on the query before plotting the places it names. Prefer 'chetna' or 'pragya' for India-specific questions. Omit to plot places named directly in the query text.",
+        },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    type: 'function',
     name: 'select_nearest_aircraft',
     description: 'Atomically fly to a place, wait for arrival, enable and load Flights or Military Flights in that viewport, exclude on-ground records, and select/follow the nearest airborne aircraft. Healthy fallback feeds remain usable and are reported in the result. This does not open Contacts or Cockpit.',
     parameters: {

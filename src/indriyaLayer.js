@@ -97,6 +97,33 @@ function labelGraphics(text, color) {
   });
 }
 
+// Shared entity data source, so the search box and the voice tool plot into the
+// same layer (a new search replaces the old points, never stacks them).
+let entityDS = null;
+
+// Plot an entity GeoJSON (from /api/entities or /api/skill) onto the globe:
+// category-coloured points, name labels, fly to fit. Returns the collection's
+// properties ({n_located, n_extracted, n_unresolved}). Exported so the voice
+// tool (gevActions.js) reuses the exact same plotting as the search box.
+export async function plotEntityGeoJSON(viewer, gj, { flyTo = true } = {}) {
+  if (entityDS) { viewer.dataSources.remove(entityDS, true); entityDS = null; }
+  entityDS = await Cesium.GeoJsonDataSource.load(gj, { clampToGround: false });
+  entityDS.entities.values.forEach((ent) => {
+    const get = (k) => ent.properties?.[k]?.getValue?.();
+    const cat = (get('category') || 'mention').toLowerCase();
+    const col = Cesium.Color.fromCssColorString(CAT_COLOR[cat] || '#ffffff');
+    ent.point = new Cesium.PointGraphics({
+      pixelSize: 13, color: col, outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
+      disableDepthTestDistance: Number.POSITIVE_INFINITY,
+    });
+    ent.label = labelGraphics(get('name') || '', col);
+  });
+  await viewer.dataSources.add(entityDS);
+  const p = gj.properties || {};
+  if (flyTo && p.n_located) viewer.flyTo(entityDS, { duration: 2 });
+  return p;
+}
+
 // ENTITIES search — type/paste text (or a skill's output), plot the places it
 // names as clickable points with notes. The visible half of entity-search-on-a-globe.
 function mountEntitySearch(viewer) {
@@ -124,7 +151,6 @@ function mountEntitySearch(viewer) {
   // is treated as raw text to geocode directly.
   const SKILLS = ['freeintel', 'ra', 'chetna', 'pragya'];
 
-  let ds = null;
   async function plot(input) {
     box.value = '… searching …';
     box.style.borderColor = '#f59e0b';
@@ -151,24 +177,10 @@ function mountEntitySearch(viewer) {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         gj = await r.json();
       }
-      if (ds) { viewer.dataSources.remove(ds, true); ds = null; }
-      ds = await Cesium.GeoJsonDataSource.load(gj, { clampToGround: false });
-      ds.entities.values.forEach((ent) => {
-        const get = (k) => ent.properties?.[k]?.getValue?.();
-        const cat = (get('category') || 'mention').toLowerCase();
-        const col = Cesium.Color.fromCssColorString(CAT_COLOR[cat] || '#ffffff');
-        ent.point = new Cesium.PointGraphics({
-          pixelSize: 13, color: col, outlineColor: Cesium.Color.BLACK, outlineWidth: 2,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        });
-        ent.label = labelGraphics(get('name') || '', col);
-      });
-      await viewer.dataSources.add(ds);
-      const p = gj.properties || {};
+      const p = await plotEntityGeoJSON(viewer, gj);
       box.value = `${p.n_located}/${p.n_extracted} plotted`
         + (p.n_unresolved ? ` · ${p.n_unresolved} unplaced` : '');
       box.style.borderColor = p.n_located ? '#22c55e' : '#ef4444';
-      if (p.n_located) viewer.flyTo(ds, { duration: 2 });
     } catch (e) {
       box.value = 'entity search offline';
       box.style.borderColor = '#ef4444';

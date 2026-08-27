@@ -1,4 +1,5 @@
 import * as Cesium from 'cesium';
+import { plotEntityGeoJSON } from '../indriyaLayer.js';
 import { CITY_POIS, findPoiByName, flyToGlobeView, flyToLandmark, flyToPOI, flyToPresetLocation, GLOBE_VIEW, searchAndFlyTo } from '../locations.js';
 import {
   getContextStore,
@@ -290,6 +291,41 @@ export function createGevActionRunner({ viewer, styleManager, dataManager, scene
     const args = rawArgs && typeof rawArgs === 'object' ? rawArgs : {};
     const current = () => !runOptions.signal?.aborted
       && (typeof runOptions.isCurrent !== 'function' || runOptions.isCurrent());
+
+    // Entity search on the globe: run a local knowledge skill (or geocode the
+    // query text directly) via the indriya sidecar on :8940, then plot the
+    // places it names. Reuses the exact plotting of the on-screen ENTITIES box.
+    if (name === 'search_and_plot_entities') {
+      const query = String(args.query || '').trim();
+      if (!query) throw new Error('search_and_plot_entities needs a query');
+      const skill = args.skill ? String(args.skill).toLowerCase() : null;
+      let gj;
+      if (skill) {
+        const resp = await fetch('http://localhost:8940/api/skill', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ skill, query }), signal: runOptions.signal,
+        });
+        if (!resp.ok) throw new Error(`indriya /api/skill HTTP ${resp.status}`);
+        const res = await resp.json();
+        if (!res.ok) {
+          return { ok: false, action: 'search_and_plot_entities', skill, error: res.error };
+        }
+        gj = res.entities;
+      } else {
+        const resp = await fetch('http://localhost:8940/api/entities', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: query }), signal: runOptions.signal,
+        });
+        if (!resp.ok) throw new Error(`indriya /api/entities HTTP ${resp.status}`);
+        gj = await resp.json();
+      }
+      const p = await plotEntityGeoJSON(viewer, gj);
+      return {
+        ok: true, action: 'search_and_plot_entities', skill: skill || null,
+        located: p.n_located, extracted: p.n_extracted, unresolved: p.n_unresolved,
+        unresolvedPlaces: (p.unresolved || []).slice(0, 8),
+      };
+    }
 
     // Navigation tools interrupt any continuous camera motion (spec §1.1) —
     // checked FIRST because each handler returns.
